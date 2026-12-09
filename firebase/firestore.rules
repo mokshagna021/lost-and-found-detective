@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Users collection: users can read/update only their own non-role fields; admin has full access
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isSignedIn() && request.resource.data.role in ['student', 'finder'];
+      allow update: if isAdmin() || (isOwner(userId) && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // Lost items: owners manage their own, authenticated users see redacted public fields via API
+    match /lost_items/{itemId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Found items
+    match /found_items/{itemId} {
+      allow read: if isSignedIn() && (resource.data.finder_id == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.finder_id == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.finder_id == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Matches, Verification, Recovery, Agent Logs: strictly server/admin mediated
+    match /matches/{matchId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Confidential verification answers must NEVER be readable directly from client
+    match /verifications/{verificationId} {
+      allow read, write: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read, update: if isSignedIn() && resource.data.recipient_id == request.auth.uid;
+      allow create, delete: if isAdmin();
+    }
+
+    match /recoveries/{recoveryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /agent_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
