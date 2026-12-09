@@ -4,6 +4,7 @@
 !.env.example
 !backend/.env.example
 !frontend/.env.example
+!frontend/.env.production
 
 # Python
 .venv/
