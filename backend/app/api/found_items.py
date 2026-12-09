@@ -6,6 +6,7 @@ from app.agents.base import utc_now_iso
 from app.agents.orchestrator import orchestrator
 from app.api.deps import get_current_user, redact_found_item, require_roles
 from app.core.config import get_settings
+from app.core.rate_limit import limit_requests
 from app.db.base import DataStore
 from app.db.repository import get_store
 from app.models.schemas import FoundItemCreate, FoundItemUpdate, RecoveryStatus, UserRole
@@ -15,16 +16,7 @@ router = APIRouter(prefix="/found-items", tags=["Found Items"])
 storage_service = StorageService()
 
 
-def _load_image_bytes(image_urls: List[str]) -> List[bytes]:
-    out: List[bytes] = []
-    for url in image_urls[:5]:
-        b = storage_service.resolve_local_bytes(url)
-        if b:
-            out.append(b)
-    return out
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_requests("found_create", 20, 60))])
 def create_found_item(
     payload: FoundItemCreate,
     user: dict = Depends(require_roles(UserRole.FINDER, UserRole.ADMIN)),
@@ -57,7 +49,7 @@ def create_found_item(
     }
     store.insert("found_items", report_id, doc)
 
-    inv = orchestrator.investigate_report(store, "found", doc, _load_image_bytes(doc["image_urls"]))
+    inv = orchestrator.investigate_report(store, "found", doc, storage_service.load_images_bytes(doc["image_urls"]))
     refreshed = store.get("found_items", report_id) or doc
     return {
         "report": redact_found_item(refreshed, user),

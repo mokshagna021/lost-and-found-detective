@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class UserRole(str, Enum):
@@ -133,6 +133,14 @@ class LostItemCreate(BaseModel):
     )
     image_urls: List[str] = Field(default_factory=list, max_length=5)
 
+    @field_validator("image_urls")
+    @classmethod
+    def validate_safe_image_urls(cls, urls: List[str]) -> List[str]:
+        for u in urls:
+            if not (u.startswith("/api/uploads/") or u.startswith("https://")):
+                raise ValueError("Image URLs must use '/api/uploads/' or 'https://'.")
+        return urls
+
 
 class LostItemUpdate(BaseModel):
     item_name: Optional[str] = None
@@ -163,6 +171,14 @@ class FoundItemCreate(BaseModel):
         description="Private details observed by finder used only by Verification Agent",
     )
     image_urls: List[str] = Field(default_factory=list, max_length=5)
+
+    @field_validator("image_urls")
+    @classmethod
+    def validate_safe_found_image_urls(cls, urls: List[str]) -> List[str]:
+        for u in urls:
+            if not (u.startswith("/api/uploads/") or u.startswith("https://")):
+                raise ValueError("Image URLs must use '/api/uploads/' or 'https://'.")
+        return urls
 
 
 class FoundItemUpdate(BaseModel):
@@ -246,3 +262,13 @@ class ReportContentFlagRequest(BaseModel):
 class AdminModerationRequest(BaseModel):
     action: str = Field(..., pattern="^(dismiss|flag_suspicious|close_report|merge_duplicate)$")
     notes: str = Field(default="", max_length=1000)
+
+
+class MatchingWeightsUpdate(BaseModel):
+    visual_similarity: float = Field(..., ge=0, le=100)
+    description_similarity: float = Field(..., ge=0, le=100)
+    distinguishing_features: float = Field(..., ge=0, le=100)
+    location_compatibility: float = Field(..., ge=0, le=100)
+    time_compatibility: float = Field(..., ge=0, le=100)
+    category_compatibility: float = Field(..., ge=0, le=100)
+

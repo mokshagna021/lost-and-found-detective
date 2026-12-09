@@ -84,13 +84,16 @@ def forgot_password(payload: ForgotPasswordRequest, store: DataStore = Depends(g
         email,
         {"email": email, "token": token, "expires_at": expires, "created_at": utc_now_iso()},
     )
+    from app.core.config import get_settings
+
+    is_dev = get_settings().APP_ENV.lower() != "production"
     return {
-        "message": "Password reset token issued. (Displayed below for local/hackathon evaluation without an SMTP server.)",
-        "demo_reset_token": token,
+        "message": "Password reset instructions generated.",
+        "demo_reset_token": token if is_dev else None,
     }
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", dependencies=[Depends(limit_requests("auth_reset", 10, 60))])
 def reset_password(payload: ResetPasswordRequest, store: DataStore = Depends(get_store)):
     email = payload.email.lower().strip()
     rec = store.get("password_resets", email)

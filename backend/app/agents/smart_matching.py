@@ -116,6 +116,20 @@ class SmartMatchingAgent:
 
     AGENT_NAME = "Smart Matching Agent"
 
+    def __init__(self) -> None:
+        self._override_weights: Dict[str, float] | None = None
+
+    def set_weights(self, weights: Dict[str, float]) -> Dict[str, float]:
+        total = sum(weights.values())
+        if total <= 0:
+            raise ValueError("Matching weights must sum to a positive value.")
+        normalized = {k: round((v / total) * 100.0, 2) for k, v in weights.items()}
+        self._override_weights = normalized
+        return normalized
+
+    def get_weights(self) -> Dict[str, float]:
+        return self._override_weights or get_settings().matching_weights
+
     def compare(
         self,
         lost_report: Dict[str, Any],
@@ -125,7 +139,7 @@ class SmartMatchingAgent:
         lost_desc: Dict[str, Any],
         found_desc: Dict[str, Any],
     ) -> Dict[str, Any]:
-        weights = get_settings().matching_weights
+        weights = self.get_weights()
 
         # 1. Visual similarity (separate image signature + vision attribute signals)
         sigs_a = lost_vision.get("image_signatures") or []

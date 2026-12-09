@@ -93,3 +93,12 @@ class StorageService:
             if str(candidate).startswith(str(self.upload_dir.resolve())) and candidate.is_file():
                 return candidate.read_bytes()
         return None
+
+    def load_images_bytes(self, image_urls: list[str], limit: int = 5) -> list[bytes]:
+        """Load local image bytes safely for up to `limit` uploaded report images."""
+        out: list[bytes] = []
+        for url in image_urls[:limit]:
+            b = self.resolve_local_bytes(url)
+            if b:
+                out.append(b)
+        return out

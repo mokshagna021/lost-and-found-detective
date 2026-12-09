@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UploadCloud, X, ShieldCheck, SearchCode, Loader2 } from 'lucide-react';
+import { ShieldCheck, SearchCode, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { ITEM_CATEGORIES } from '../types';
+import {
+  ImageUploadDropzone,
+  UploadedPreviewFile,
+  VisionAutoFillSuggestion,
+} from '../components/ImageUploadDropzone';
 
 export const ReportLostPage: React.FC = () => {
   const navigate = useNavigate();
@@ -23,27 +28,21 @@ export const ReportLostPage: React.FC = () => {
     contact_preference: 'In-App Platform Messaging',
     confidential_clues: '',
   });
-  const [files, setFiles] = useState<Array<{ file: File; preview: string }>>([]);
+  const [files, setFiles] = useState<UploadedPreviewFile[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(e.target.files || []);
-    if (files.length + chosen.length > 5) {
-      pushToast('Maximum 5 photographs allowed per report.', 'warning');
-      return;
-    }
-    const valid = chosen.filter((f) => ['image/jpeg', 'image/png', 'image/webp'].includes(f.type) && f.size <= 5 * 1024 * 1024);
-    if (valid.length !== chosen.length) {
-      pushToast('Some files skipped: only JPG, PNG, or WEBP under 5 MB are accepted.', 'warning');
-    }
-    setFiles((prev) => [...prev, ...valid.map((file) => ({ file, preview: URL.createObjectURL(file) }))]);
-  };
-
-  const removeFile = (idx: number) => {
-    setFiles((prev) => {
-      URL.revokeObjectURL(prev[idx].preview);
-      return prev.filter((_, i) => i !== idx);
-    });
+  const applyVisionSuggestion = (v: VisionAutoFillSuggestion) => {
+    setForm((prev) => ({
+      ...prev,
+      item_name: prev.item_name || v.primary_object,
+      category: ITEM_CATEGORIES.includes(v.predicted_category as (typeof ITEM_CATEGORIES)[number])
+        ? v.predicted_category
+        : prev.category,
+      colour: prev.colour || v.visible_colours[0] || '',
+      brand: prev.brand || (v.identified_brand !== 'Not Visible' ? v.identified_brand : ''),
+      distinguishing_features: prev.distinguishing_features || v.distinguishing_features.join(', '),
+      description: prev.description || v.structured_visual_description,
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,8 +84,9 @@ export const ReportLostPage: React.FC = () => {
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Item Name *</label>
+            <label htmlFor="lost-name" className="block text-xs font-semibold mb-1">Item Name *</label>
             <input
+              id="lost-name"
               required
               minLength={2}
               value={form.item_name}
@@ -96,8 +96,9 @@ export const ReportLostPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Item Category *</label>
+            <label htmlFor="lost-category" className="block text-xs font-semibold mb-1">Item Category *</label>
             <select
+              id="lost-category"
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#090F1D] border border-slate-300 dark:border-blue-500/30 text-sm"
@@ -112,8 +113,9 @@ export const ReportLostPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1">Detailed Description *</label>
+          <label htmlFor="lost-description" className="block text-xs font-semibold mb-1">Detailed Description *</label>
           <textarea
+            id="lost-description"
             required
             minLength={5}
             rows={3}
@@ -126,8 +128,9 @@ export const ReportLostPage: React.FC = () => {
 
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Brand</label>
+            <label htmlFor="lost-brand" className="block text-xs font-semibold mb-1">Brand</label>
             <input
+              id="lost-brand"
               value={form.brand}
               onChange={(e) => setForm({ ...form, brand: e.target.value })}
               placeholder="e.g. Fossil, Apple, Unknown"
@@ -135,8 +138,9 @@ export const ReportLostPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Primary Colour *</label>
+            <label htmlFor="lost-colour" className="block text-xs font-semibold mb-1">Primary Colour *</label>
             <input
+              id="lost-colour"
               required
               minLength={2}
               value={form.colour}
@@ -146,8 +150,9 @@ export const ReportLostPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Contact Preference</label>
+            <label htmlFor="lost-contact" className="block text-xs font-semibold mb-1">Contact Preference</label>
             <select
+              id="lost-contact"
               value={form.contact_preference}
               onChange={(e) => setForm({ ...form, contact_preference: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#090F1D] border border-slate-300 dark:border-blue-500/30 text-sm"
@@ -160,8 +165,9 @@ export const ReportLostPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1">Distinguishing Features *</label>
+          <label htmlFor="lost-features" className="block text-xs font-semibold mb-1">Distinguishing Features *</label>
           <input
+            id="lost-features"
             required
             minLength={2}
             value={form.distinguishing_features}
@@ -173,8 +179,9 @@ export const ReportLostPage: React.FC = () => {
 
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Date Lost *</label>
+            <label htmlFor="lost-date" className="block text-xs font-semibold mb-1">Date Lost *</label>
             <input
+              id="lost-date"
               type="date"
               required
               value={form.lost_date}
@@ -183,8 +190,9 @@ export const ReportLostPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Approximate Time Lost *</label>
+            <label htmlFor="lost-time" className="block text-xs font-semibold mb-1">Approximate Time Lost *</label>
             <input
+              id="lost-time"
               type="time"
               required
               value={form.lost_time}
@@ -193,8 +201,9 @@ export const ReportLostPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Last Known Location *</label>
+            <label htmlFor="lost-location" className="block text-xs font-semibold mb-1">Last Known Location *</label>
             <input
+              id="lost-location"
               required
               minLength={2}
               value={form.location}
@@ -206,8 +215,9 @@ export const ReportLostPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1">Additional Information</label>
+          <label htmlFor="lost-additional" className="block text-xs font-semibold mb-1">Additional Information</label>
           <input
+            id="lost-additional"
             value={form.additional_info}
             onChange={(e) => setForm({ ...form, additional_info: e.target.value })}
             placeholder="Any helpful context about when/where you noticed it missing"
@@ -216,10 +226,11 @@ export const ReportLostPage: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-xl bg-[#06B6D4]/10 border border-[#06B6D4]/30">
-          <label className="flex items-center gap-1.5 text-xs font-bold text-[#06B6D4] mb-1">
+          <label htmlFor="lost-clues" className="flex items-center gap-1.5 text-xs font-bold text-[#06B6D4] mb-1">
             <ShieldCheck className="w-4 h-4" /> Confidential Ownership Clues (Never Shown Publicly)
           </label>
           <input
+            id="lost-clues"
             value={form.confidential_clues}
             onChange={(e) => setForm({ ...form, confidential_clues: e.target.value })}
             placeholder="Hidden sticker, inner lining colour, or non-sensitive contents for AI Ownership Verification"
@@ -227,32 +238,14 @@ export const ReportLostPage: React.FC = () => {
           />
         </div>
 
-        {/* Upload up to 5 photos */}
-        <div>
-          <label className="block text-xs font-semibold mb-2">Upload Photographs (up to 5, JPG/PNG/WEBP, max 5 MB)</label>
-          <label className="flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-slate-300 dark:border-blue-500/40 hover:border-[#06B6D4] cursor-pointer transition bg-slate-50/50 dark:bg-[#090F1D]/50">
-            <UploadCloud className="w-7 h-7 text-[#3B82F6] mb-1.5" />
-            <span className="text-xs font-medium">Click to attach item photographs ({files.length}/5)</span>
-            <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={handleFiles} className="hidden" />
-          </label>
-          {files.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3">
-              {files.map((f, idx) => (
-                <div key={idx} className="relative rounded-xl overflow-hidden border border-slate-300 dark:border-blue-500/30 h-24">
-                  <img src={f.preview} alt="Preview" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeFile(idx)}
-                    aria-label="Remove image"
-                    className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ImageUploadDropzone
+          id="lost-photos-upload"
+          files={files}
+          onFilesChange={setFiles}
+          onVisionSuggestion={applyVisionSuggestion}
+          accentColor="blue"
+          promptText="Click to attach item photographs"
+        />
 
         <button
           type="submit"

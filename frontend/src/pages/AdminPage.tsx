@@ -39,10 +39,18 @@ export const AdminPage: React.FC = () => {
   const [logTotal, setLogTotal] = useState(0);
   const [logPage, setLogPage] = useState(1);
   const [agentFilter, setAgentFilter] = useState('All');
+  const [weights, setWeights] = useState<Record<string, number>>({
+    visual_similarity: 30,
+    description_similarity: 25,
+    distinguishing_features: 20,
+    location_compatibility: 10,
+    time_compatibility: 10,
+    category_compatibility: 5,
+  });
 
   const loadTabData = async () => {
     try {
-      const [anRes, uRes, lRes, fRes, dRes, flRes, recRes] = await Promise.all([
+      const [anRes, uRes, lRes, fRes, dRes, flRes, recRes, wRes] = await Promise.all([
         api.get('/admin/analytics'),
         api.get('/admin/users'),
         api.get('/lost-items'),
@@ -50,6 +58,7 @@ export const AdminPage: React.FC = () => {
         api.get('/admin/duplicates'),
         api.get('/admin/flags'),
         api.get('/recovery'),
+        api.get('/admin/matching-weights'),
       ]);
       setAnalytics(anRes.data);
       setUsers(uRes.data.users || []);
@@ -58,6 +67,7 @@ export const AdminPage: React.FC = () => {
       setDuplicates(dRes.data.duplicates || []);
       setFlags(flRes.data.flags || []);
       setRecoveries(recRes.data.recoveries || []);
+      if (wRes.data?.weights) setWeights(wRes.data.weights);
     } catch {
       pushToast('Failed to load admin control data.', 'error');
     }
@@ -119,6 +129,27 @@ export const AdminPage: React.FC = () => {
     pushToast('Platform report exported cleanly (private fields redacted).', 'success');
   };
 
+  const handleExportCsv = async () => {
+    const res = await api.get('/admin/export-csv', { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lost-found-detective-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast('CSV report downloaded.', 'success');
+  };
+
+  const saveWeights = async () => {
+    try {
+      const res = await api.put('/admin/matching-weights', weights);
+      setWeights(res.data.weights);
+      pushToast('Smart Matching Agent heuristic weights updated (normalized to 100%).', 'success');
+    } catch {
+      pushToast('Failed to update matching weights.', 'error');
+    }
+  };
+
   const metrics = analytics?.metrics || {};
   const health = analytics?.system_health || {};
 
@@ -133,12 +164,20 @@ export const AdminPage: React.FC = () => {
             Monitor AI matching, resolve high-risk verifications &amp; disputes, inspect agent logs, and audit system health.
           </p>
         </div>
-        <button
-          onClick={handleExport}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#3B82F6] to-[#06B6D4] text-white text-xs font-semibold self-start"
-        >
-          <Download className="w-4 h-4" /> Export Audit JSON
-        </button>
+        <div className="flex flex-wrap gap-2 self-start">
+          <button
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-blue-500/30 text-xs font-semibold"
+          >
+            <Download className="w-4 h-4" /> Export CSV
+          </button>
+          <button
+            onClick={handleExport}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#3B82F6] to-[#06B6D4] text-white text-xs font-semibold"
+          >
+            <Download className="w-4 h-4" /> Export Audit JSON
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -227,6 +266,39 @@ export const AdminPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-sm">Smart Matching Agent — Configurable Heuristic Weights</h3>
+                <p className="text-xs text-slate-500">Adjust factor weights (automatically normalized to 100%). Ranking heuristics are never treated as proof.</p>
+              </div>
+              <button
+                onClick={saveWeights}
+                className="px-4 py-2 rounded-xl bg-[#3B82F6] text-white text-xs font-semibold"
+              >
+                Save Weights
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {Object.entries(weights).map(([key, val]) => (
+                <div key={key} className="p-3 rounded-xl bg-slate-50 dark:bg-[#172554]/40">
+                  <label htmlFor={`weight-${key}`} className="block text-[11px] font-semibold capitalize mb-1">
+                    {key.replace(/_/g, ' ')}
+                  </label>
+                  <input
+                    id={`weight-${key}`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={val}
+                    onChange={(e) => setWeights({ ...weights, [key]: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#090F1D] border border-slate-300 dark:border-blue-500/30 text-xs font-mono"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         </div>

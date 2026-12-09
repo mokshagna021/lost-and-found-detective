@@ -42,6 +42,20 @@ async def upload_images(
     return {"image_urls": urls}
 
 
+@router.post("/analyze-preview", dependencies=[Depends(limit_requests("ai_preview", 20, 60))])
+async def analyze_image_preview(
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user),
+):
+    """Run Vision Detective Agent on a single uploaded image before final form submission."""
+    url, img_bytes = await storage_service.save_image(file, user["user_id"])
+    vision_result = orchestrator.vision_agent.analyze(
+        {"item_name": "Uploaded Item", "category": "Other", "colour": "", "brand": "Not Visible"},
+        [img_bytes],
+    )
+    return {"image_url": url, "vision": vision_result}
+
+
 @router.get("/investigations")
 def list_investigations(
     user: dict = Depends(get_current_user),

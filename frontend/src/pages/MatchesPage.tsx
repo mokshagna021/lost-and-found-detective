@@ -243,11 +243,24 @@ export const MatchesPage: React.FC = () => {
 
       {/* Match Detail Modal */}
       {selectedMatch && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="match-dossier-title"
+          onKeyDown={(e) => e.key === 'Escape' && setSelectedMatch(null)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="glass-card rounded-2xl max-w-xl w-full p-6 space-y-4 bg-white dark:bg-[#101A30]">
             <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-lg">Match Dossier — {selectedMatch.match_id}</h3>
-              <button onClick={() => setSelectedMatch(null)} className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10">
+              <h3 id="match-dossier-title" className="font-display font-bold text-lg">
+                Match Dossier — {selectedMatch.match_id}
+              </h3>
+              <button
+                type="button"
+                aria-label="Close match dossier modal"
+                onClick={() => setSelectedMatch(null)}
+                className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#3B82F6]"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>

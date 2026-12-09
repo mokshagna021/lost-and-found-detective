@@ -5,6 +5,7 @@ from app.agents.base import make_agent_log, utc_now_iso
 from app.agents.notification_agent import NotificationAgent
 from app.agents.ownership_verification import OwnershipVerificationAgent
 from app.api.deps import get_current_user, redact_verification, require_roles
+from app.core.rate_limit import limit_requests
 from app.db.base import DataStore
 from app.db.repository import get_store
 from app.models.schemas import (
@@ -135,7 +136,7 @@ def get_verification(
     return {"verification": redact_verification(ver)}
 
 
-@router.post("/{verification_id}/submit")
+@router.post("/{verification_id}/submit", dependencies=[Depends(limit_requests("ver_submit", 20, 60))])
 def submit_verification_answers(
     verification_id: str,
     payload: VerificationSubmitRequest,

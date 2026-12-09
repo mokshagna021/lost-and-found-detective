@@ -157,8 +157,9 @@ export const AuthPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-semibold mb-1">Full Name</label>
+                <label htmlFor="auth-name" className="block text-xs font-semibold mb-1">Full Name</label>
                 <input
+                  id="auth-name"
                   type="text"
                   required
                   minLength={2}
@@ -171,8 +172,9 @@ export const AuthPage: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-semibold mb-1">Campus Email</label>
+              <label htmlFor="auth-email" className="block text-xs font-semibold mb-1">Campus Email</label>
               <input
+                id="auth-email"
                 type="email"
                 required
                 value={email}
@@ -184,8 +186,9 @@ export const AuthPage: React.FC = () => {
 
             {mode !== 'forgot' && (
               <div>
-                <label className="block text-xs font-semibold mb-1">Password</label>
+                <label htmlFor="auth-password" className="block text-xs font-semibold mb-1">Password</label>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   minLength={6}
@@ -203,8 +206,9 @@ export const AuthPage: React.FC = () => {
                   Demo Reset Token: <strong className="font-mono">{issuedToken}</strong>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Reset Token</label>
+                  <label htmlFor="auth-reset-token" className="block text-xs font-semibold mb-1">Reset Token</label>
                   <input
+                    id="auth-reset-token"
                     type="text"
                     required
                     value={resetToken}
@@ -213,8 +217,9 @@ export const AuthPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">New Password</label>
+                  <label htmlFor="auth-new-password" className="block text-xs font-semibold mb-1">New Password</label>
                   <input
+                    id="auth-new-password"
                     type="password"
                     required
                     minLength={6}

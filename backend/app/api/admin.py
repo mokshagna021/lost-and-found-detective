@@ -1,17 +1,22 @@
 from collections import Counter
+import csv
 from datetime import datetime
+import io
 from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 
 from app.agents.base import utc_now_iso
+from app.agents.orchestrator import orchestrator
 from app.api.deps import get_current_user, redact_found_item, redact_lost_item, redact_user, redact_verification, require_roles
 from app.core.config import get_settings
 from app.db.base import DataStore
 from app.db.repository import get_store
 from app.models.schemas import (
     AdminModerationRequest,
+    MatchingWeightsUpdate,
     RecoveryStatus,
     ReportContentFlagRequest,
     UserRole,
@@ -296,3 +301,39 @@ def export_platform_report(
         "verifications": [redact_verification(v) for v in store.list("verifications")],
         "recoveries": store.list("recoveries"),
     }
+
+
+@router.get("/export-csv", response_class=PlainTextResponse)
+def export_platform_csv(
+    admin: dict = Depends(require_roles(UserRole.ADMIN)),
+    store: DataStore = Depends(get_store),
+):
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["type", "report_id", "item_name", "category", "colour", "location", "date", "status", "is_demo"])
+    for l in store.list("lost_items"):
+        writer.writerow(["lost", l["lost_item_id"], l["item_name"], l["category"], l["colour"], l["location"], l["lost_date"], l["status"], l.get("is_demo", False)])
+    for f in store.list("found_items"):
+        writer.writerow(["found", f["found_item_id"], f["item_name"], f["category"], f["colour"], f["location"], f["found_date"], f["status"], f.get("is_demo", False)])
+    return PlainTextResponse(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=lost-found-detective-report.csv"},
+    )
+
+
+@router.get("/matching-weights")
+def get_matching_weights(admin: dict = Depends(require_roles(UserRole.ADMIN))):
+    return {"weights": orchestrator.matching_agent.get_weights()}
+
+
+@router.put("/matching-weights")
+def update_matching_weights(
+    payload: MatchingWeightsUpdate,
+    admin: dict = Depends(require_roles(UserRole.ADMIN)),
+):
+    raw = payload.model_dump()
+    if sum(raw.values()) <= 0:
+        raise HTTPException(status_code=400, detail="Matching weights must sum to a positive number.")
+    normalized = orchestrator.matching_agent.set_weights(raw)
+    return {"weights": normalized}

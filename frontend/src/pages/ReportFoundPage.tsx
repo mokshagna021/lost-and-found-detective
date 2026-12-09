@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UploadCloud, X, ShieldAlert, PackageCheck, Loader2 } from 'lucide-react';
+import { ShieldAlert, PackageCheck, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { ITEM_CATEGORIES } from '../types';
+import {
+  ImageUploadDropzone,
+  UploadedPreviewFile,
+  VisionAutoFillSuggestion,
+} from '../components/ImageUploadDropzone';
 
 export const ReportFoundPage: React.FC = () => {
   const navigate = useNavigate();
@@ -23,27 +28,21 @@ export const ReportFoundPage: React.FC = () => {
     additional_notes: '',
     confidential_details: '',
   });
-  const [files, setFiles] = useState<Array<{ file: File; preview: string }>>([]);
+  const [files, setFiles] = useState<UploadedPreviewFile[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(e.target.files || []);
-    if (files.length + chosen.length > 5) {
-      pushToast('Maximum 5 photographs allowed per report.', 'warning');
-      return;
-    }
-    const valid = chosen.filter((f) => ['image/jpeg', 'image/png', 'image/webp'].includes(f.type) && f.size <= 5 * 1024 * 1024);
-    if (valid.length !== chosen.length) {
-      pushToast('Some files skipped: only JPG, PNG, or WEBP under 5 MB are accepted.', 'warning');
-    }
-    setFiles((prev) => [...prev, ...valid.map((file) => ({ file, preview: URL.createObjectURL(file) }))]);
-  };
-
-  const removeFile = (idx: number) => {
-    setFiles((prev) => {
-      URL.revokeObjectURL(prev[idx].preview);
-      return prev.filter((_, i) => i !== idx);
-    });
+  const applyVisionSuggestion = (v: VisionAutoFillSuggestion) => {
+    setForm((prev) => ({
+      ...prev,
+      item_name: prev.item_name || v.primary_object,
+      category: ITEM_CATEGORIES.includes(v.predicted_category as (typeof ITEM_CATEGORIES)[number])
+        ? v.predicted_category
+        : prev.category,
+      colour: prev.colour || v.visible_colours[0] || '',
+      brand: prev.brand || (v.identified_brand !== 'Not Visible' ? v.identified_brand : ''),
+      distinguishing_features: prev.distinguishing_features || v.distinguishing_features.join(', '),
+      description: prev.description || v.structured_visual_description,
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -82,8 +81,11 @@ export const ReportFoundPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-800 dark:text-amber-200">
-        <ShieldAlert className="w-5 h-5 text-[#F59E0B] shrink-0 mt-0.5" />
+      <div
+        role="note"
+        className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-800 dark:text-amber-200"
+      >
+        <ShieldAlert className="w-5 h-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <strong>Privacy Protection Notice:</strong> Do NOT photograph or type sensitive ID card numbers, bank card
           digits, or personal addresses printed on found wallets or identity cards.
@@ -93,8 +95,9 @@ export const ReportFoundPage: React.FC = () => {
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Item Name / Suggested Type *</label>
+            <label htmlFor="found-name" className="block text-xs font-semibold mb-1">Item Name / Suggested Type *</label>
             <input
+              id="found-name"
               required
               minLength={2}
               value={form.item_name}
@@ -104,8 +107,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Item Category *</label>
+            <label htmlFor="found-category" className="block text-xs font-semibold mb-1">Item Category *</label>
             <select
+              id="found-category"
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#090F1D] border border-slate-300 dark:border-blue-500/30 text-sm"
@@ -120,8 +124,11 @@ export const ReportFoundPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1">Public Description (No Sensitive Numbers) *</label>
+          <label htmlFor="found-description" className="block text-xs font-semibold mb-1">
+            Public Description (No Sensitive Numbers) *
+          </label>
           <textarea
+            id="found-description"
             required
             minLength={5}
             rows={3}
@@ -134,8 +141,9 @@ export const ReportFoundPage: React.FC = () => {
 
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Colour *</label>
+            <label htmlFor="found-colour" className="block text-xs font-semibold mb-1">Colour *</label>
             <input
+              id="found-colour"
               required
               minLength={2}
               value={form.colour}
@@ -145,8 +153,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Brand (if visible)</label>
+            <label htmlFor="found-brand" className="block text-xs font-semibold mb-1">Brand (if visible)</label>
             <input
+              id="found-brand"
               value={form.brand}
               onChange={(e) => setForm({ ...form, brand: e.target.value })}
               placeholder="e.g. Fossil / Not Visible"
@@ -154,8 +163,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Safe Handover Location *</label>
+            <label htmlFor="found-handover" className="block text-xs font-semibold mb-1">Safe Handover Location *</label>
             <select
+              id="found-handover"
               value={form.safe_handover_location}
               onChange={(e) => setForm({ ...form, safe_handover_location: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#090F1D] border border-slate-300 dark:border-blue-500/30 text-sm"
@@ -169,8 +179,9 @@ export const ReportFoundPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1">Distinguishing Features *</label>
+          <label htmlFor="found-features" className="block text-xs font-semibold mb-1">Distinguishing Features *</label>
           <input
+            id="found-features"
             required
             minLength={2}
             value={form.distinguishing_features}
@@ -182,8 +193,9 @@ export const ReportFoundPage: React.FC = () => {
 
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Date Found *</label>
+            <label htmlFor="found-date" className="block text-xs font-semibold mb-1">Date Found *</label>
             <input
+              id="found-date"
               type="date"
               required
               value={form.found_date}
@@ -192,8 +204,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Approximate Time Found *</label>
+            <label htmlFor="found-time" className="block text-xs font-semibold mb-1">Approximate Time Found *</label>
             <input
+              id="found-time"
               type="time"
               required
               value={form.found_time}
@@ -202,8 +215,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Campus Location Found *</label>
+            <label htmlFor="found-location" className="block text-xs font-semibold mb-1">Campus Location Found *</label>
             <input
+              id="found-location"
               required
               minLength={2}
               value={form.location}
@@ -216,8 +230,9 @@ export const ReportFoundPage: React.FC = () => {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Additional Notes</label>
+            <label htmlFor="found-notes" className="block text-xs font-semibold mb-1">Additional Notes</label>
             <input
+              id="found-notes"
               value={form.additional_notes}
               onChange={(e) => setForm({ ...form, additional_notes: e.target.value })}
               placeholder="e.g. Turned in to Library Desk"
@@ -225,8 +240,9 @@ export const ReportFoundPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Private Verification Clue (AI Only)</label>
+            <label htmlFor="found-clues" className="block text-xs font-semibold mb-1">Private Verification Clue (AI Only)</label>
             <input
+              id="found-clues"
               value={form.confidential_details}
               onChange={(e) => setForm({ ...form, confidential_details: e.target.value })}
               placeholder="e.g. Blue sticky note & transit pass inside (no numbers)"
@@ -235,31 +251,14 @@ export const ReportFoundPage: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold mb-2">Upload Photographs (up to 5)</label>
-          <label className="flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-slate-300 dark:border-blue-500/40 hover:border-[#22C55E] cursor-pointer transition bg-slate-50/50 dark:bg-[#090F1D]/50">
-            <UploadCloud className="w-7 h-7 text-[#22C55E] mb-1.5" />
-            <span className="text-xs font-medium">Attach clear non-sensitive photos ({files.length}/5)</span>
-            <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={handleFiles} className="hidden" />
-          </label>
-          {files.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3">
-              {files.map((f, idx) => (
-                <div key={idx} className="relative rounded-xl overflow-hidden border border-slate-300 dark:border-blue-500/30 h-24">
-                  <img src={f.preview} alt="Preview" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeFile(idx)}
-                    aria-label="Remove image"
-                    className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ImageUploadDropzone
+          id="found-photos-upload"
+          files={files}
+          onFilesChange={setFiles}
+          onVisionSuggestion={applyVisionSuggestion}
+          accentColor="green"
+          promptText="Attach clear non-sensitive photos"
+        />
 
         <button
           type="submit"

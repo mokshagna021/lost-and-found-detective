@@ -6,6 +6,7 @@ from app.agents.base import utc_now_iso
 from app.agents.orchestrator import orchestrator
 from app.api.deps import get_current_user, redact_lost_item, require_roles
 from app.core.config import get_settings
+from app.core.rate_limit import limit_requests
 from app.db.base import DataStore
 from app.db.repository import get_store
 from app.models.schemas import LostItemCreate, LostItemUpdate, RecoveryStatus, UserRole
@@ -15,16 +16,7 @@ router = APIRouter(prefix="/lost-items", tags=["Lost Items"])
 storage_service = StorageService()
 
 
-def _load_image_bytes(image_urls: List[str]) -> List[bytes]:
-    out: List[bytes] = []
-    for url in image_urls[:5]:
-        b = storage_service.resolve_local_bytes(url)
-        if b:
-            out.append(b)
-    return out
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_requests("lost_create", 20, 60))])
 def create_lost_item(
     payload: LostItemCreate,
     user: dict = Depends(require_roles(UserRole.STUDENT, UserRole.ADMIN)),
@@ -58,7 +50,7 @@ def create_lost_item(
     store.insert("lost_items", report_id, doc)
 
     # Trigger Multi-Agent Orchestrator
-    inv = orchestrator.investigate_report(store, "lost", doc, _load_image_bytes(doc["image_urls"]))
+    inv = orchestrator.investigate_report(store, "lost", doc, storage_service.load_images_bytes(doc["image_urls"]))
     refreshed = store.get("lost_items", report_id) or doc
     return {
         "report": redact_lost_item(refreshed, user),
