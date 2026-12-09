@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import admin, ai_investigation, auth, found_items, lost_items, matches, notifications, recovery, verification
@@ -58,6 +59,22 @@ def create_app() -> FastAPI:
             "database_backend": settings.DATABASE_BACKEND,
             "gemini_configured": settings.has_gemini_key,
         }
+
+    # Serve built React frontend in single-container Cloud Run deployments
+    dist_dir = Path(__file__).resolve().parents[2].parent / "frontend" / "dist"
+    if dist_dir.is_dir():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
+
+        @app.get("/{full_path:path}")
+        def serve_spa(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="API route not found")
+            candidate = (dist_dir / full_path).resolve()
+            if full_path and str(candidate).startswith(str(dist_dir.resolve())) and candidate.is_file():
+                return FileResponse(str(candidate))
+            return FileResponse(str(dist_dir / "index.html"))
 
     return app
 
