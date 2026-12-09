@@ -60,8 +60,8 @@ def create_app() -> FastAPI:
             "gemini_configured": settings.has_gemini_key,
         }
 
-    # Serve built React frontend in single-container Cloud Run deployments
-    dist_dir = Path(__file__).resolve().parents[2].parent / "frontend" / "dist"
+    # Serve built React frontend in single-container Cloud Run / Render deployments
+    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if dist_dir.is_dir():
         assets_dir = dist_dir / "assets"
         if assets_dir.is_dir():
