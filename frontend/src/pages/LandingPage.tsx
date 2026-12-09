@@ -51,11 +51,38 @@ export const LandingPage: React.FC = () => {
   const [demoTab, setDemoTab] = useState<'wallet' | 'bag' | 'bottle'>('wallet');
 
   useEffect(() => {
-    api
-      .get('/ai/public-showcase')
-      .then((res) => setShowcase(res.data))
-      .catch(() => {});
-  }, []);
+    let active = true;
+    const loadShowcase = () => {
+      api
+        .get('/ai/public-showcase', { timeout: 5000 })
+        .then((res) => {
+          if (active) setShowcase(res.data);
+        })
+        .catch(() => {});
+    };
+
+    if (user) {
+      loadShowcase();
+      return () => {
+        active = false;
+      };
+    }
+
+    // Defer optional live telemetry fetch until user interaction so initial cold page loads have no Render dependency chain.
+    const onFirstInteraction = () => {
+      window.removeEventListener('pointerdown', onFirstInteraction);
+      window.removeEventListener('keydown', onFirstInteraction);
+      loadShowcase();
+    };
+    window.addEventListener('pointerdown', onFirstInteraction, { once: true, passive: true });
+    window.addEventListener('keydown', onFirstInteraction, { once: true, passive: true });
+
+    return () => {
+      active = false;
+      window.removeEventListener('pointerdown', onFirstInteraction);
+      window.removeEventListener('keydown', onFirstInteraction);
+    };
+  }, [user]);
 
   const interactiveDemos = {
     wallet: {

@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
+import hashlib
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -29,6 +31,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(GZipMiddleware, minimum_size=500)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -38,12 +42,16 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
-    async def security_headers_middleware(request, call_next):
+    async def security_and_cache_headers_middleware(request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if response.status_code == 200 and (
+            request.url.path.startswith("/assets/") or request.url.path.startswith("/api/uploads/")
+        ):
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
         return response
 
     upload_dir = Path(settings.LOCAL_UPLOAD_DIR)
@@ -71,19 +79,38 @@ def create_app() -> FastAPI:
 
     # Serve built React frontend in single-container Cloud Run / Render deployments
     dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    if dist_dir.is_dir():
+    index_file = dist_dir / "index.html"
+    if dist_dir.is_dir() and index_file.is_file():
         assets_dir = dist_dir / "assets"
         if assets_dir.is_dir():
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
 
+        cached_index_bytes = index_file.read_bytes()
+        cached_index_etag = f'"{hashlib.sha256(cached_index_bytes).hexdigest()[:16]}"'
+
         @app.get("/{full_path:path}")
-        def serve_spa(full_path: str):
+        def serve_spa(full_path: str, request: Request):
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404, detail="API route not found")
             candidate = (dist_dir / full_path).resolve()
             if full_path and str(candidate).startswith(str(dist_dir.resolve())) and candidate.is_file():
                 return FileResponse(str(candidate))
-            return FileResponse(str(dist_dir / "index.html"))
+            if request.headers.get("if-none-match") == cached_index_etag:
+                return Response(
+                    status_code=304,
+                    headers={
+                        "ETag": cached_index_etag,
+                        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+                    },
+                )
+            return Response(
+                content=cached_index_bytes,
+                media_type="text/html; charset=utf-8",
+                headers={
+                    "ETag": cached_index_etag,
+                    "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+                },
+            )
 
     return app
 

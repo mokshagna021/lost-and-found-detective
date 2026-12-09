@@ -36,9 +36,20 @@ test('App.tsx uses lazy code-splitting and Layout includes skip-to-content acces
   assert.match(layoutSrc, /id="main-content"/);
 });
 
-test('Vercel SPA config and production env point cleanly to Render API', () => {
+test('Vercel SPA config, caching headers, and render-blocking optimizations are active', () => {
   const vercelJson = JSON.parse(fs.readFileSync(path.join(frontendDir, 'vercel.json'), 'utf-8'));
   assert.equal(vercelJson.rewrites[0].destination, '/index.html');
+  const assetsHeaderRule = vercelJson.headers?.find((h) => h.source === '/assets/(.*)');
+  assert.ok(assetsHeaderRule, 'Missing immutable cache rule for /assets/(.*)');
+  const cacheHeader = assetsHeaderRule.headers.find((h) => h.key === 'Cache-Control');
+  assert.match(cacheHeader.value, /immutable/);
+
+  const htmlSrc = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf-8');
+  assert.doesNotMatch(htmlSrc, /fonts\.googleapis\.com/);
+
+  const viteSrc = fs.readFileSync(path.join(frontendDir, 'vite.config.ts'), 'utf-8');
+  assert.match(viteSrc, /inlineCssPlugin/);
+
   const envProd = fs.readFileSync(path.join(frontendDir, '.env.production'), 'utf-8');
   assert.match(envProd, /VITE_API_BASE_URL=https:\/\/lost-and-found-detective-aw9h\.onrender\.com\/api/);
 });
