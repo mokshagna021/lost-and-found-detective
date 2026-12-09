@@ -28,12 +28,17 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_SECONDS: int = 25
     GEMINI_MAX_RETRIES: int = 2
 
-    # Database & Storage ("sqlite" default, or "firestore")
+    # Database & Storage ("sqlite" default, "supabase", or "firestore")
     DATABASE_BACKEND: str = "sqlite"
     SQLITE_DB_PATH: str = str(BASE_DIR / "data" / "detective.db")
     LOCAL_UPLOAD_DIR: str = str(BASE_DIR / "uploads")
     MAX_UPLOAD_SIZE_BYTES: int = 5 * 1024 * 1024  # 5 MB
     MAX_IMAGES_PER_REPORT: int = 5
+
+    # Supabase (Optional)
+    SUPABASE_URL: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
 
     # Firebase (Optional)
     FIREBASE_PROJECT_ID: str = ""
